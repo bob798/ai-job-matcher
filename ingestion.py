@@ -39,12 +39,14 @@ class SiliconFlowEmbedding(EmbeddingFunction):
         self.model = "BAAI/bge-large-zh-v1.5"
 
     def __call__(self, input: Documents) -> Embeddings:
-        # ChromaDB 要求返回 list[list[float]]
-        response = self.client.embeddings.create(
-            model=self.model,
-            input=input,
-        )
-        return [item.embedding for item in response.data]
+        # 硅基流动限制每批最多 32 条，分批处理后合并
+        batch_size = 32
+        all_embeddings = []
+        for i in range(0, len(input), batch_size):
+            batch = input[i : i + batch_size]
+            response = self.client.embeddings.create(model=self.model, input=batch)
+            all_embeddings.extend(item.embedding for item in response.data)
+        return all_embeddings
 
 
 def parse_filename_metadata(filename: str) -> dict:
