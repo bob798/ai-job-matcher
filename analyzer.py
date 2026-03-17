@@ -23,13 +23,16 @@ RAG_QUERIES = [
 
 
 def _get_deepseek_client() -> OpenAI:
-    api_key = os.getenv("DEEPSEEK_API_KEY")
+    api_key = os.getenv("VOLCENGINE_API_KEY")
     if not api_key:
         raise EnvironmentError(
-            "请设置环境变量 DEEPSEEK_API_KEY\n"
-            "获取地址：https://platform.deepseek.com/api_keys"
+            "请设置环境变量 VOLCENGINE_API_KEY\n"
+            "获取地址：https://console.volcengine.com/ark"
         )
-    return OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
+    return OpenAI(
+        api_key=api_key,
+        base_url="https://ark.cn-beijing.volces.com/api/v3",
+    )
 
 
 def query_collection(collection: chromadb.Collection, query: str, n_results: int = 4) -> str:
@@ -70,7 +73,7 @@ def build_rag_context(collection: chromadb.Collection) -> str:
 def analyze_gap(
     resume_text: str,
     collection: chromadb.Collection,
-    model: str = "deepseek-chat",
+    model: str = "deepseek-v3-250324",
 ) -> dict:
     """
     RAG 检索 + DeepSeek API Gap 分析。

@@ -55,8 +55,8 @@ def main():
     )
     parser.add_argument(
         "--model",
-        default="deepseek-chat",
-        help="DeepSeek 模型 ID（默认：deepseek-chat）",
+        default="deepseek-v3-250324",
+        help="模型 ID（默认：deepseek-v3-250324，火山引擎）",
     )
     parser.add_argument(
         "--reindex",
@@ -66,7 +66,7 @@ def main():
     args = parser.parse_args()
 
     # ── 检查 API Key ──────────────────────────────────────────────────────
-    missing = [k for k in ("DEEPSEEK_API_KEY", "SILICONFLOW_API_KEY") if not os.getenv(k)]
+    missing = [k for k in ("VOLCENGINE_API_KEY", "SILICONFLOW_API_KEY") if not os.getenv(k)]
     if missing:
         print(f"❌ 错误：缺少环境变量：{', '.join(missing)}")
         print("   在项目根目录创建 .env 文件（参考 .env.example）")

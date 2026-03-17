@@ -53,7 +53,7 @@ OUTPUT_DIR = "./output"
 
 class AnalyzeRequest(BaseModel):
     resume: str           # 简历全文（Markdown 或纯文本）
-    model: str = "deepseek-chat"
+    model: str = "deepseek-v3-250324"
     save_report: bool = True
 
 
@@ -89,8 +89,8 @@ async def analyze(req: AnalyzeRequest):
     输入简历文本，基于 JD 知识库做 RAG Gap 分析。
     返回：缺口清单 + 关键词建议 + 改写示例 + 打招呼话术。
     """
-    if not os.getenv("DEEPSEEK_API_KEY"):
-        raise HTTPException(status_code=500, detail="DEEPSEEK_API_KEY 未设置")
+    if not os.getenv("VOLCENGINE_API_KEY"):
+        raise HTTPException(status_code=500, detail="VOLCENGINE_API_KEY 未设置")
 
     collection = get_collection(PERSIST_DIR)
     if collection.count() == 0:
