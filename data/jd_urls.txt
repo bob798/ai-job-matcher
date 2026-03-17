@@ -1,0 +1,8 @@
+# JD 抓取 URL 列表
+# 每行一个 URL，# 开头为注释
+# 使用方式：python fetcher.py --file data/jd_urls.txt
+#
+# 示例（替换为真实 JD 链接）：
+# https://www.zhipin.com/job_detail/xxxxx.html
+# https://www.lagou.com/jobs/xxxxx.html
+# https://job.toutiao.com/s/xxxxx
