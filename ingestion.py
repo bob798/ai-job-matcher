@@ -1,19 +1,56 @@
 """
 ingestion.py — JD 文本 → ChromaDB 向量化入库
 
-流程：读取 data/jds/ 下所有 .txt 文件 → 分块 → 向量化 → ChromaDB 持久化
-每个 chunk 保留 metadata（公司名、岗位名、来源文件），支持增量入库（已存在的 chunk 跳过）
+Embedding 使用硅基流动（Silicon Flow）API：
+  - 模型：BAAI/bge-large-zh-v1.5（专为中文优化）
+  - 免费注册：https://siliconflow.cn
+  - 配置：.env 中设置 SILICONFLOW_API_KEY
+
+ChromaDB 持久化：第二次运行直接加载，无需重新向量化。
 """
 
-import chromadb
+import os
 from pathlib import Path
+from typing import List
+
+import chromadb
+from chromadb import Documents, EmbeddingFunction, Embeddings
+from openai import OpenAI
+
+
+class SiliconFlowEmbedding(EmbeddingFunction):
+    """
+    ChromaDB 自定义 Embedding 函数，调用硅基流动 API。
+    模型 BAAI/bge-large-zh-v1.5 对中文 JD 文本效果最好。
+    """
+
+    def __init__(self):
+        api_key = os.getenv("SILICONFLOW_API_KEY")
+        if not api_key:
+            raise EnvironmentError(
+                "请设置环境变量 SILICONFLOW_API_KEY\n"
+                "免费注册：https://siliconflow.cn\n"
+                "注册后在控制台 → API Keys 获取"
+            )
+        self.client = OpenAI(
+            api_key=api_key,
+            base_url="https://api.siliconflow.cn/v1",
+        )
+        self.model = "BAAI/bge-large-zh-v1.5"
+
+    def __call__(self, input: Documents) -> Embeddings:
+        # ChromaDB 要求返回 list[list[float]]
+        response = self.client.embeddings.create(
+            model=self.model,
+            input=input,
+        )
+        return [item.embedding for item in response.data]
 
 
 def parse_filename_metadata(filename: str) -> dict:
     """
     从文件名解析 metadata。
     命名约定：公司名_岗位名.txt（下划线分隔）
-    例：alibaba_ai_engineer.txt → company=alibaba, position=ai_engineer
     """
     stem = Path(filename).stem
     parts = stem.split("_", 1)
@@ -24,10 +61,9 @@ def parse_filename_metadata(filename: str) -> dict:
     }
 
 
-def chunk_text(text: str, min_chars: int = 80) -> list[str]:
+def chunk_text(text: str, min_chars: int = 30) -> List[str]:
     """
     按段落分块，过滤掉太短的段落。
-    段落间空行作为分隔符（Markdown 友好）。
     """
     paragraphs = text.split("\n\n")
     return [p.strip() for p in paragraphs if len(p.strip()) >= min_chars]
@@ -42,16 +78,17 @@ def ingest_jds(jd_dir: str, persist_dir: str = "./chroma_db") -> chromadb.Collec
         persist_dir: ChromaDB 持久化路径
 
     Returns:
-        ChromaDB collection 对象（可直接用于查询）
+        ChromaDB collection 对象
     """
     jd_path = Path(jd_dir)
     if not jd_path.exists():
         raise FileNotFoundError(f"JD 目录不存在：{jd_dir}")
 
-    # ChromaDB 持久化客户端（第二次运行直接加载，无需重新向量化）
+    ef = SiliconFlowEmbedding()
     client = chromadb.PersistentClient(path=persist_dir)
     collection = client.get_or_create_collection(
         name="jd_collection",
+        embedding_function=ef,
         metadata={"hnsw:space": "cosine"},
     )
 
@@ -69,7 +106,6 @@ def ingest_jds(jd_dir: str, persist_dir: str = "./chroma_db") -> chromadb.Collec
 
         for idx, chunk in enumerate(chunks):
             chunk_id = f"{txt_file.stem}__chunk{idx}"
-            # 增量：已存在则跳过（ChromaDB get 是精确匹配）
             existing = collection.get(ids=[chunk_id])
             if existing["ids"]:
                 continue
@@ -81,15 +117,17 @@ def ingest_jds(jd_dir: str, persist_dir: str = "./chroma_db") -> chromadb.Collec
         collection.add(documents=new_docs, metadatas=new_metas, ids=new_ids)
         print(f"✅ 新增 {len(new_docs)} 个文本块（来自 {len(txt_files)} 份 JD）")
     else:
-        print(f"✅ JD 知识库已是最新（{collection.count()} 个块已缓存，无需重新向量化）")
+        print(f"✅ JD 知识库已是最新（{collection.count()} 个块已缓存）")
 
     return collection
 
 
 def get_collection(persist_dir: str = "./chroma_db") -> chromadb.Collection:
     """加载已存在的 collection（不触发入库）"""
+    ef = SiliconFlowEmbedding()
     client = chromadb.PersistentClient(path=persist_dir)
     return client.get_or_create_collection(
         name="jd_collection",
+        embedding_function=ef,
         metadata={"hnsw:space": "cosine"},
     )

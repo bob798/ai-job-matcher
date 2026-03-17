@@ -19,6 +19,9 @@ from ingestion import ingest_jds
 from analyzer import analyze_gap
 from reporter import generate_report
 
+# LLM: DeepSeek API（OpenAI 兼容）
+# Embedding: 硅基流动 BAAI/bge-large-zh-v1.5
+
 
 def main():
     load_dotenv()
@@ -52,8 +55,8 @@ def main():
     )
     parser.add_argument(
         "--model",
-        default="claude-opus-4-6",
-        help="Claude 模型 ID（默认：claude-opus-4-6）",
+        default="deepseek-chat",
+        help="DeepSeek 模型 ID（默认：deepseek-chat）",
     )
     parser.add_argument(
         "--reindex",
@@ -63,10 +66,10 @@ def main():
     args = parser.parse_args()
 
     # ── 检查 API Key ──────────────────────────────────────────────────────
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        print("❌ 错误：请设置 ANTHROPIC_API_KEY 环境变量")
-        print("   方法1：export ANTHROPIC_API_KEY=sk-ant-...")
-        print("   方法2：在项目根目录创建 .env 文件，写入 ANTHROPIC_API_KEY=sk-ant-...")
+    missing = [k for k in ("DEEPSEEK_API_KEY", "SILICONFLOW_API_KEY") if not os.getenv(k)]
+    if missing:
+        print(f"❌ 错误：缺少环境变量：{', '.join(missing)}")
+        print("   在项目根目录创建 .env 文件（参考 .env.example）")
         sys.exit(1)
 
     # ── 读取简历 ───────────────────────────────────────────────────────────

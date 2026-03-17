@@ -1,15 +1,18 @@
 """
 analyzer.py — RAG 查询 + Gap 分析
 
-流程：多角度 RAG 检索 JD 内容 → 组合 prompt → Claude API → 缺口清单 + 改写建议
+LLM 使用 DeepSeek API（OpenAI 兼容）：
+  - 模型：deepseek-chat
+  - 配置：.env 中设置 DEEPSEEK_API_KEY
 """
 
 import os
-import anthropic
+from typing import Optional
+
 import chromadb
+from openai import OpenAI
 
 
-# 多角度查询：从不同维度检索 JD 知识库，覆盖 JD 的各类要求
 RAG_QUERIES = [
     "必备技术技能和技术栈",
     "RAG 知识库 向量数据库 检索增强生成",
@@ -19,10 +22,18 @@ RAG_QUERIES = [
 ]
 
 
+def _get_deepseek_client() -> OpenAI:
+    api_key = os.getenv("DEEPSEEK_API_KEY")
+    if not api_key:
+        raise EnvironmentError(
+            "请设置环境变量 DEEPSEEK_API_KEY\n"
+            "获取地址：https://platform.deepseek.com/api_keys"
+        )
+    return OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
+
+
 def query_collection(collection: chromadb.Collection, query: str, n_results: int = 4) -> str:
-    """
-    对 collection 做语义检索，返回格式化的上下文字符串。
-    """
+    """语义检索，返回格式化上下文"""
     total = collection.count()
     if total == 0:
         return "（知识库为空）"
@@ -48,7 +59,7 @@ def query_collection(collection: chromadb.Collection, query: str, n_results: int
 
 
 def build_rag_context(collection: chromadb.Collection) -> str:
-    """多角度检索，拼接成完整 RAG 上下文"""
+    """5个角度检索，拼接完整 RAG 上下文"""
     sections = []
     for query in RAG_QUERIES:
         context = query_collection(collection, query)
@@ -59,24 +70,15 @@ def build_rag_context(collection: chromadb.Collection) -> str:
 def analyze_gap(
     resume_text: str,
     collection: chromadb.Collection,
-    model: str = "claude-opus-4-6",
+    model: str = "deepseek-chat",
 ) -> dict:
     """
-    基于 RAG 检索结果，调用 Claude API 做简历 Gap 分析。
-
-    Args:
-        resume_text: 简历全文（Markdown 或纯文本）
-        collection: ChromaDB collection（已入库的 JD）
-        model: Claude 模型 ID
+    RAG 检索 + DeepSeek API Gap 分析。
 
     Returns:
-        dict 包含 analysis（分析正文）和 rag_context（检索原文，用于报告附录）
+        dict: analysis（正文）、rag_context（检索原文）、model、jd_count
     """
-    api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise EnvironmentError("请设置环境变量 ANTHROPIC_API_KEY")
-
-    client = anthropic.Anthropic(api_key=api_key)
+    client = _get_deepseek_client()
 
     print("  → 正在从 JD 知识库多角度检索...")
     rag_context = build_rag_context(collection)
@@ -110,25 +112,24 @@ def analyze_gap(
 - **补充建议**：具体到项目或行动（不要说"建议学习"，要说"建议在 ai-job-matcher 中实现 XXX"）
 
 ### 3. ATS 关键词补充（10 个）
-简历中应加入的技术关键词，每个关键词说明放在哪个经历里最合适。
+简历中应加入的技术关键词，每个说明放在哪个经历里最合适。
 
 ### 4. 简历改写示例（3 条）
-选取简历中3处相关描述，给出改写对比：
 - **改写前**：原文
 - **改写后**：优化版（突出量化结果 + JD 关键词）
 
 ### 5. BOSS直聘打招呼话术
-基于简历与 JD 分析，生成 1 条 AI 工程师岗位打招呼话术（50字以内，突出最强匹配点）。"""
+生成 1 条 AI 工程师岗位打招呼话术（50字以内，突出最强匹配点）。"""
 
-    print(f"  → 调用 Claude API（{model}）分析中...")
-    response = client.messages.create(
+    print(f"  → 调用 DeepSeek API（{model}）分析中...")
+    response = client.chat.completions.create(
         model=model,
-        max_tokens=2500,
         messages=[{"role": "user", "content": prompt}],
+        max_tokens=2500,
     )
 
     return {
-        "analysis": response.content[0].text,
+        "analysis": response.choices[0].message.content,
         "rag_context": rag_context,
         "model": model,
         "jd_count": collection.count(),
