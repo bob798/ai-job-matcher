@@ -7,3 +7,8 @@ output/
 *.egg-info/
 .venv/
 venv/
+.boss_auth.json
+debug_screenshots/
+data/failed_urls.txt
+.privacy-rules.yml
+.obsidian/
